@@ -2,14 +2,15 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 
-const bundle = ['words', 'srs', 'store', 'speech'].map(name => {
+const inline = src => src
+  .replace(/^import \* as (\w+) from '\.\/(\w+)\.js';$/gm, 'const $1 = $$$2;')
+  .replace(/^import (\{.+?\}) from '\.\/(\w+)\.js';$/gm, 'const $1 = $$$2;');
+const bundle = ['kana', ...[1, 2, 3, 4, 5, 6, 7, 8].map(n => `data${n}`), 'words', 'srs', 'store', 'speech'].map(name => {
   const src = read(`js/${name}.js`);
   const names = [...src.matchAll(/^export (?:const|function) (\w+)/gm)].map(m => m[1]);
-  return `const $${name} = (() => {\n${src.replace(/^export /gm, '')}\nreturn { ${names.join(', ')} };\n})();`;
+  return `const $${name} = (() => {\n${inline(src).replace(/^export /gm, '')}\nreturn { ${names.join(', ')} };\n})();`;
 }).join('\n');
-const app = read('js/app.js')
-  .replace(/^import \* as (\w+) from '\.\/(\w+)\.js';$/gm, 'const $1 = $$$2;')
-  .replace(/^import (\{.+?\}) from '\.\/(\w+)\.js';$/gm, 'const $1 = $$$2;')
+const app = inline(read('js/app.js'))
   .replace(/^if \('serviceWorker' in navigator\).*$/m, '');
 const js = `${bundle}\n${app}`;
 if (/^(import|export) /m.test(js) || js.includes('</script')) throw new Error('まとめられない記述があります');

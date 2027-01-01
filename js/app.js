@@ -34,13 +34,13 @@ const exHtml = w => esc(w.ex).replace('[', '<mark>').replace(']', '</mark>');
 const soundBtn = (text, label) => `<button class="icon" data-say="${esc(text)}" aria-label="${label}">${I.sound}</button>`;
 const starBtn = w => `<button class="icon" data-star="${w.id}" aria-pressed="${state.stars.includes(w.id)}" aria-label="${w.ko}をお気に入りにする">${I.star}</button>`;
 const voiceWarn = () => sp.hasKorean() ? '' : '<p class="warn">この端末では韓国語の音声が見つかりません。音が出ないときは、端末の読み上げ設定で韓国語の音声を追加してください。</p>';
-const originTag = w => `<span class="tag ${w.hanja ? 'hanja' : ''}">${w.hanja ? '漢字語 ' : ''}${w.origin}</span>`;
+const originTag = w => !w.origin ? '' : `<span class="tag ${w.hanja ? 'hanja' : ''}">${w.hanja ? '漢字語 ' : ''}${w.origin}</span>`;
 const wordsIn = lv => WORDS.filter(w => lv.includes(w.level));
 
 function detail(w) {
   return `<p class="mean">${w.ja}</p>
   <p>${originTag(w)} <span class="tag">${w.pos}</span></p>
-  <div class="note"><h3>使い方とニュアンス</h3><p>${w.note}</p></div>
+  ${w.note ? `<div class="note"><h3>使い方とニュアンス</h3><p>${w.note}</p></div>` : ''}
   <div class="note"><h3>例文</h3><div class="row"><p class="ex grow" lang="ko">${exHtml(w)}</p>${soundBtn(w.exPlain, '例文を再生')}</div><p class="sub">${w.exJa}</p></div>`;
 }
 
@@ -49,7 +49,7 @@ function planText(n, levels) {
   const left = wordsIn(levels).filter(w => !state.cards[w.id]).length;
   const days = Math.max(1, Math.ceil(left / n));
   const end = dayToDate(today() + days - 1);
-  return `残り${left}語を${days}日で一周。${end.getMonth() + 1}月${end.getDate()}日に全語と出会えます。`;
+  return left ? `残り${left}語を${days}日で一周。${end.getFullYear()}年${end.getMonth() + 1}月${end.getDate()}日に全語と出会えます。` : '選んだレベルの単語はすべて学習済みです。';
 }
 const levelChips = sel => `<div class="chips">${Object.entries(LEVELS).map(([k, l]) => `<button class="chip" data-lv="${k}" aria-pressed="${sel.includes(+k)}"><span lang="ko">${l.name}</span> ${l.ja}</button>`).join('')}</div>`;
 function toggleLevel(sel, l) {
@@ -64,7 +64,7 @@ function onboarding() {
       <h1>訳だけでは見えない、韓国語のニュアンスを。</h1>
       <p>말씨(マルシ)は「話しぶり」という意味。漢字の由来、似た語との使い分け、生きた例文で覚える単語帳です。</p>
       <div class="card stack"><label for="n"><b>1日に覚える新しい単語 <span class="num">${n}</span>語</b></label>
-      <input id="n" type="range" min="1" max="20" value="${n}">
+      <input id="n" type="range" min="1" max="50" value="${n}">
       <b>学ぶレベル</b>${levelChips(levels)}<p class="sub" id="plan">${planText(n, levels)}</p></div>
       <button class="btn" id="go">この計画で始める</button></div>`;
     $('#n').oninput = e => { n = +e.target.value; $('label .num').textContent = n; $('#plan').textContent = planText(n, levels); };
@@ -171,7 +171,7 @@ function quiz() {
         const ok = id === w.id; ok ? right++ : wrong.push(w);
         record('quiz', ok ? 5 : 1);
         $$('[data-o]').forEach(b => { b.disabled = true; if (b.dataset.o === w.id) b.classList.add('ok'); else if (b.dataset.o === id) b.classList.add('ng'); });
-        $('#after').innerHTML = `<p><b>${ok ? '正解' : '不正解'}</b> <span lang="ko">${w.ko}</span>: ${w.ja}</p><p class="sub">${w.note}</p><button class="btn" id="next">${i + 1 === words.length ? '結果を見る' : '次へ'}</button>`;
+        $('#after').innerHTML = `<p><b>${ok ? '正解' : '不正解'}</b> <span lang="ko">${w.ko}</span>: ${w.ja}</p>${w.note ? `<p class="sub">${w.note}</p>` : ''}<button class="btn" id="next">${i + 1 === words.length ? '結果を見る' : '次へ'}</button>`;
         $('#next').onclick = () => { i++; ask(); }; $('#next').focus();
         if (type !== 'listen' && state.settings.autoplay) say(type === 'cloze' ? w.exPlain : w.ko);
       };
@@ -200,24 +200,29 @@ function words(arg) {
   if (LEVELS[arg]) { filters.f = arg; filters.q = ''; }
   app.innerHTML = `<div class="stack"><h1>単語帳</h1><input class="search" type="search" id="q" aria-label="検索" placeholder="韓国語・意味・漢字・例文で検索" value="${esc(filters.q)}">
     <div class="chips">${[['all', 'すべて'], ...Object.entries(LEVELS).map(([k, l]) => [k, l.name]), ['star', 'お気に入り'], ['hanja', '漢字語']].map(([k, l]) => `<button class="chip" data-f="${k}">${l}</button>`).join('')}</div>
-    <p class="sub num" id="count" role="status"></p><ul class="card list" id="list"></ul></div>`;
+    <p class="sub num" id="count" role="status"></p><ul class="card list" id="list"></ul><button class="btn alt" id="more">さらに表示</button></div>`;
+  const PAGE = 60; let shown = PAGE;
   const draw = () => {
     const q = filters.q.normalize('NFC').trim().toLowerCase(), f = filters.f;
     const hit = WORDS.filter(w => (f === 'all' || (f === 'star' ? state.stars.includes(w.id) : f === 'hanja' ? w.hanja : w.level === +f))
       && (!q || [w.ko, w.kana, w.ja, w.origin, w.note, w.exPlain, w.exJa].some(x => x.toLowerCase().includes(q))));
     $('#count').textContent = `${hit.length}語`;
-    $('#list').hidden = !hit.length; $('#list').innerHTML = hit.map(row).join('');
+    $('#list').hidden = !hit.length; $('#list').innerHTML = hit.slice(0, shown).map(row).join('');
+    $('#more').hidden = hit.length <= shown;
     if (!hit.length) $('#count').textContent = f === 'star' && !q ? '星を付けた単語がここに並びます。' : '見つかりませんでした。別の言葉か、ほかの絞り込みで試してください。';
     $$('[data-f]').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === f));
   };
-  $('#q').oninput = e => { filters.q = e.target.value; draw(); };
-  $$('[data-f]').forEach(b => b.onclick = () => { filters.f = b.dataset.f; draw(); });
+  $('#q').oninput = e => { filters.q = e.target.value; shown = PAGE; draw(); };
+  $$('[data-f]').forEach(b => b.onclick = () => { filters.f = b.dataset.f; shown = PAGE; draw(); });
+  $('#more').onclick = () => { const n = shown; shown += PAGE; draw(); $$('#list a')[n]?.focus({ preventScroll: true }); };
   draw();
 }
 function word(id) {
   const w = BY_ID.get(id), c = w && state.cards[w.id];
   if (!w) { app.innerHTML = '<p>その単語は見つかりません。<a href="#words">単語帳へ</a></p>'; return; }
-  const near = WORDS.filter(x => x.id !== w.id && (w.note.includes(x.ko) || x.note.includes(w.ko)));
+  // 解説に単語として登場する語どうしを結ぶ(「일」が「일요일」に反応しないよう語の境界を見る)
+  const mentions = (note, ko) => new RegExp(`(^|[^가-힣])${ko}($|[^가-힣])`).test(note);
+  const near = WORDS.filter(x => x.id !== w.id && (mentions(w.note, x.ko) || mentions(x.note, w.ko))).slice(0, 8);
   app.innerHTML = `<div class="stack"><a href="#words">単語帳へ戻る</a>
     <section class="card stack" style="text-align:center"><div><p class="word" lang="ko">${w.ko}</p><p class="sub">${w.kana}</p></div>
     <div class="row" style="justify-content:center">${soundBtn(w.ko, '単語を再生')}${sp.canRecognize ? `<button class="icon" id="mic" aria-label="発音を練習">${I.mic}</button>` : ''}${starBtn(w)}</div><p id="heard" class="sub" role="status"></p>${detail(w)}</section>
@@ -284,7 +289,7 @@ function stats() {
     <div class="card trio num"><div><b>${streak(state.log, t)}日</b><span class="sub">連続</span></div><div><b>${state.xp}</b><span class="sub">XP</span></div><div><b>${Object.keys(state.log).length}日</b><span class="sub">学習日数</span></div></div>
     <h2>この2週間の回答数</h2><div class="card"><div class="days num">${days.map(d => `<div>${d.n || ''}<i style="height:${d.n / max * 70}%"></i>${dayToDate(d.d).getDate()}</div>`).join('')}</div></div>
     <h2>単語の定着度</h2><div class="card">${[1, 2, 3, 0].map(k => `<div class="field"><span class="row" style="gap:0"><span class="pip s${k}"></span>${STAGES[k]} <span class="sub" style="margin-left:8px">${['', '次の復習まで3日以内', '4〜20日', '21日以上'][k]}</span></span><b class="num">${c[k]}</b></div>`).join('')}</div>
-    <h2>設定</h2><div class="card"><label class="field">1日の新しい単語<select id="per">${[...new Set([1, 3, 5, 8, 10, 15, 20, s.perDay])].sort((a, b) => a - b).map(n => `<option ${n === s.perDay ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <h2>設定</h2><div class="card"><label class="field">1日の新しい単語<select id="per">${[...new Set([1, 3, 5, 10, 15, 20, 30, 40, 50, s.perDay])].sort((a, b) => a - b).map(n => `<option ${n === s.perDay ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <div class="field"><div class="stack">学ぶレベル${levelChips(s.levels)}<p class="sub">${planText(s.perDay, s.levels)}</p></div></div>
       <label class="field">カナの読みを表示<input type="checkbox" data-s="kana" ${s.kana ? 'checked' : ''}></label><label class="field">音声を自動再生<input type="checkbox" data-s="autoplay" ${s.autoplay ? 'checked' : ''}></label>
       <label class="field">音声の速さ<select id="rate">${[[0.6, 'ゆっくり'], [0.9, '標準'], [1.1, '速い']].map(([v, l]) => `<option value="${v}" ${v === s.rate ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>

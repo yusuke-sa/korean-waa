@@ -1,3 +1,13 @@
+import { toKana } from './kana.js';
+import { DATA1 } from './data1.js';
+import { DATA2 } from './data2.js';
+import { DATA3 } from './data3.js';
+import { DATA4 } from './data4.js';
+import { DATA5 } from './data5.js';
+import { DATA6 } from './data6.js';
+import { DATA7 } from './data7.js';
+import { DATA8 } from './data8.js';
+
 // 1行1語: 見出し語|読み(カナの目安)|由来|品詞|意味|ニュアンス・使い分け|例文([ ]が見出し語)|訳
 // 由来: 漢字語はその漢字、「固」=固有語、「外」=外来語、それ以外は説明文
 const RAW = {
@@ -130,7 +140,7 @@ const RAW = {
 export const LEVELS = {
   1: { name: '씨앗', ja: 'はじめの一歩', desc: '毎日使う基本語' },
   2: { name: '새싹', ja: '日常会話', desc: '会話の幅が広がる語' },
-  3: { name: '꽃', ja: '気持ちとニュアンス', desc: '訳しにくい感情・つなぎの語' },
+  3: { name: '꽃', ja: '気持ちとニュアンス', desc: '感情・人間関係・社会の話題' },
   4: { name: '열매', ja: 'ネイティブ表現', desc: '話し言葉と慣用句' },
 };
 
@@ -147,5 +157,30 @@ export function parseWords(raw) {
     };
   }));
 }
-export const WORDS = parseWords(RAW);
+const originLabel = o => ({ 固: '固有語', 外: '外来語' }[o] ?? o);
+// data1〜8.js の書式を読む。見出し語がそのまま例文に出るときは強調の[ ]を補う
+export function parseData(text) {
+  const out = [];
+  let level, pos;
+  for (const line of text.trim().split('\n')) {
+    const head = line.match(/^#(\d) (.+)$/);
+    if (head) { level = Number(head[1]); pos = head[2]; continue; }
+    const f = line.split('|'), [ko, origin, ja, rawEx, exJa, note = ''] = f;
+    const ex = rawEx.includes('[') ? rawEx : rawEx.replace(new RegExp(`(^| )(${ko})`), '$1[$2]');
+    const kanji = origin !== '固' && origin !== '外' && /[\u4e00-\u9fff]/.test(origin);
+    out.push({
+      id: ko, ko, kana: toKana(ko, kanji), pos, ja, note, ex, exJa, level, origin: originLabel(origin),
+      hanja: kanji && /^[\u4e00-\u9fff・]+$/.test(origin), cloze: ex.match(/\[(.+?)\]/)?.[1], exPlain: ex.replace(/[[\]]/g, ''), fields: f.length,
+    });
+  }
+  return out;
+}
+const ALL = [...parseWords(RAW), ...[DATA1, DATA2, DATA3, DATA4, DATA5, DATA6, DATA7, DATA8].flatMap(parseData)];
+// 同じレベルの中では品詞を混ぜて、出題順が偏らないようにする(並びは常に同じ)
+const interleave = list => {
+  const groups = {};
+  for (const w of list) (groups[w.pos] ??= []).push(w);
+  return Object.values(groups).flatMap(g => g.map((w, n) => [(n + 0.5) / g.length, w])).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+};
+export const WORDS = [1, 2, 3, 4].flatMap(l => interleave(ALL.filter(w => w.level === l)));
 export const BY_ID = new Map(WORDS.map(w => [w.id, w]));

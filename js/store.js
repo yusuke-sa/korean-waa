@@ -1,5 +1,5 @@
 const KEY = 'malssi.v1';
-const defaults = () => ({ settings: { onboarded: false, perDay: 5, levels: [1, 2, 3, 4], kana: true, autoplay: true, rate: 0.9 }, cards: {}, log: {}, xp: 0, stars: [] });
+const defaults = () => ({ settings: { onboarded: false, perDay: 10, levels: [1, 2, 3, 4], kana: true, autoplay: true, rate: 0.9 }, cards: {}, log: {}, xp: 0, stars: [] });
 const num = (v, lo, hi, d) => (Number.isFinite(v) && v >= lo && v <= hi ? v : d);
 
 // 読み込んだデータ(バックアップ含む)は信用せず、型と範囲をそろえる
@@ -8,7 +8,7 @@ export function sanitize(raw, known) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   const s = raw.settings ?? {};
   out.settings.onboarded = s.onboarded === true;
-  out.settings.perDay = num(s.perDay, 1, 50, 5);
+  out.settings.perDay = num(s.perDay, 1, 50, 10);
   const lv = Array.isArray(s.levels) ? [1, 2, 3, 4].filter(l => s.levels.includes(l)) : [];
   if (lv.length) out.settings.levels = lv;
   out.settings.kana = s.kana !== false;

@@ -42,11 +42,14 @@ export const shuffle = (list, rnd = Math.random) => {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 };
+// 意味が重なる語や、解説で比べている類義語は、正解が2つに見えるので選択肢に並べない
+const glosses = w => w.ja.replace(/\(.*?\)/g, '').split('、').map(s => s.trim());
+export const confusable = (a, b) => a.note.includes(b.ko) || b.note.includes(a.ko) || glosses(a).some(g => glosses(b).includes(g));
 // type: 'meaning' | 'korean' | 'listen' | 'cloze'
 export function makeQuestion(word, pool, type, rnd = Math.random) {
   const label = w => (type === 'korean' ? w.ko : type === 'cloze' ? w.cloze : w.ja);
   const seen = new Set([label(word)]);
-  const others = shuffle(pool.filter(w => w.id !== word.id), rnd);
+  const others = shuffle(pool.filter(w => w.id !== word.id && !confusable(w, word)), rnd);
   const ranked = [...others.filter(w => w.pos === word.pos), ...others.filter(w => w.pos !== word.pos)];
   const wrong = [];
   for (const w of ranked) {
